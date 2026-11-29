@@ -8,7 +8,7 @@
 /* Layout : bandeau d'en-tête + barre d'outils, puis une grille horaire (demi-heures × jours ou × salles) dans son propre conteneur défilant. */
 :root{
   --bg:#f4f6f8; --surface:#ffffff; --ink:#17202b; --muted:#5b6674; --line:#e3e7ec; --line-strong:#c2cad4;
-  --accent:#1d5d8a; --accent-ink:#ffffff; --block:#d6e7f4; --block-edge:#2d77ab; --block-ink:#0e3350;
+  --accent:#1d5d8a; --accent2:#3b86c0; --accent-ink:#ffffff; --block:#d6e7f4; --block-edge:#2d77ab; --block-ink:#0e3350;
   --warn:#c22a2a; --warn-bg:#fde8e8; --weekend:#eceff3; --today:#fff6d9; --plate:#17202b; --plate-ink:#ffffff;
   --hatch:rgba(45,119,171,.18); --shadow:0 10px 30px rgba(16,30,48,.18);
   --f-display:"Archivo","Arial Narrow",Arial,sans-serif;
@@ -18,12 +18,12 @@
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#11151b; --surface:#181e26; --ink:#e7ebf0; --muted:#9ba6b2; --line:#252d37; --line-strong:#38424f;
-  --accent:#72b4e6; --accent-ink:#0d1a26; --block:#1c3a53; --block-edge:#5aa2d8; --block-ink:#dcedfb;
+  --accent:#72b4e6; --accent2:#a6d2f2; --accent-ink:#0d1a26; --block:#1c3a53; --block-edge:#5aa2d8; --block-ink:#dcedfb;
   --warn:#ff7a7a; --warn-bg:#3b1d20; --weekend:#151a21; --today:#2a2717; --plate:#e7ebf0; --plate-ink:#11151b;
   --hatch:rgba(114,180,230,.16); --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#11151b; --surface:#181e26; --ink:#e7ebf0; --muted:#9ba6b2; --line:#252d37; --line-strong:#38424f;
-  --accent:#72b4e6; --accent-ink:#0d1a26; --block:#1c3a53; --block-edge:#5aa2d8; --block-ink:#dcedfb;
+  --accent:#72b4e6; --accent2:#a6d2f2; --accent-ink:#0d1a26; --block:#1c3a53; --block-edge:#5aa2d8; --block-ink:#dcedfb;
   --warn:#ff7a7a; --warn-bg:#3b1d20; --weekend:#151a21; --today:#2a2717; --plate:#e7ebf0; --plate-ink:#11151b;
   --hatch:rgba(114,180,230,.16); --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark}
 
@@ -141,6 +141,8 @@ td .sw{margin-right:6px}
 .btn:hover{border-color:var(--ink)}
 .btn.icon{padding:7px 10px;font-family:var(--f-mono)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#aiBtn{background:var(--accent2);border-color:var(--accent2);color:var(--accent-ink);font-weight:600}
+#aiBtn:hover{filter:brightness(1.07)}
 .btn.danger{color:var(--warn);border-color:var(--warn)}
 .btn.danger.armed{background:var(--warn);color:var(--surface)}
 .field{border:1px solid var(--line-strong);background:var(--surface);border-radius:8px;padding:6px 10px;min-width:0}
