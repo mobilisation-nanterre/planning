@@ -52,6 +52,10 @@ h1{font-family:var(--f-display);font-weight:700;font-size:clamp(22px,3vw,30px);m
 @media (prefers-reduced-motion:no-preference){.stat.pop .big{animation:pop .45s ease-out}@keyframes pop{from{transform:scale(.7);opacity:.2}}}
 .propose{background:var(--accent);color:var(--accent-ink);border-radius:10px;padding:9px 14px;font-size:15px;font-weight:600;overflow-wrap:anywhere}
 .propose>span{display:block}.propose .charteline{font-size:14px;font-weight:500}#proposeMail:not([hidden])+.charteline{margin-top:3px;opacity:.95}
+.ai-card{border:1px solid var(--line-strong);border-radius:10px;padding:10px 12px;margin-top:10px;background:var(--surface)}.ai-card.done{opacity:.6}
+.ai-card p{margin:3px 0}.ai-t{font-weight:600}.ai-cat{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px}.ai-l{font-size:14px}
+.ai-warn{font-size:13px;color:var(--warn)}.ai-card .actions{margin-top:8px}
+#ai-text{width:100%;margin-top:6px;font-weight:400}
 .charte{margin:4px 0 0;padding-left:20px;line-height:1.45}.charte li{margin:6px 0}
 .propose a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .status{display:inline-flex;align-items:center;gap:8px;font-size:13px;padding:5px 10px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface);color:var(--muted)}
@@ -323,6 +327,7 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere}
     <span class="spacer"></span>
     <input type="search" class="field search" id="q" placeholder="Rechercher…" aria-label="Rechercher un événement, une personne, une salle" autocomplete="off">
     <select class="field" id="filter" aria-label="Filtrer les salles"></select>
+    <button type="button" class="btn" id="aiBtn" hidden title="Coller un message et obtenir une proposition de réservation">✨ Depuis un texte</button>
     <button type="button" class="btn primary" id="addBtn" hidden>+ Réserver</button>
   </div>
 
@@ -713,6 +718,7 @@ function render(){
   $("pick").value = iso(state.date);
   $("addBtn").hidden = !state.canWrite || state.dbState !== "ok";
   $("addBtn").textContent = state.view === "salles" ? "+ Ajouter une salle" : "+ Réserver";
+  $("aiBtn").hidden = $("addBtn").hidden || !SAMPLE || state.view === "salles";
   const nav = !state.q && state.view in STEP_DAYS;
   for (const id of ["prev","next","todayBtn","pick"]) $(id).hidden = !nav;
   document.querySelector(".legend").hidden = state.view === "salles";
@@ -854,6 +860,122 @@ function showCharte(){
     <p>Toute personne animant un évènement dans le cadre de l’université ouverte s’engage à respecter la charte suivante :</p>
     <ul class="charte">${CHARTE.map(l => `<li>${esc(l)}</li>`).join("")}</ul>
     <div class="actions"><button type="button" class="btn" data-close>Fermer</button></div>`);
+}
+/* ---------- réservation proposée à partir d'un texte collé (Claude lit le texte, le planning choisit une salle libre) ---------- */
+let SAMPLE = null;
+const ai = { text: "", props: null, done: new Set(), ctl: null };
+const fDayLong = new Intl.DateTimeFormat("fr-FR", {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+function snap30(t, lo, hi){
+  const m = /^(\d{1,2})[:h](\d{2})?/.exec(String(t || "")); if (!m) return null;
+  const v = Math.round((+m[1] * 60 + +(m[2] || 0)) / STEP) * STEP;
+  return Math.max(lo, Math.min(hi, v));
+}
+function aiPrompt(text){
+  const rooms = ROOMS.filter(r => !r.x).map(r => ({id: r.id, nom: r.n, batiment: r.b, etage: r.e || "", places: r.c || null, usage: r.u || ""}));
+  const today = new Date();
+  return `Tu aides à gérer le planning des salles de l'université ouverte de Nanterre (activités gratuites organisées pendant une mobilisation à l'université Paris Nanterre).
+Une personne a reçu le message ci-dessous, qui demande ou annonce une ou plusieurs activités. Extrais-en les réservations à créer.
+
+Aujourd'hui : ${fDayLong.format(today)} (${iso(today)}). Les dates relatives (« jeudi prochain », « demain », « le 3 ») se comprennent à partir d'aujourd'hui ; une date sans année est la prochaine occurrence à venir.
+Horaires possibles : de 08:00 à 23:00, par pas de 30 minutes.
+
+Catégories (clé : sens) :
+${CATS.map(([k, l]) => `- ${k} : ${l}`).join("\n")}
+
+Salles réservables (id, nom, bâtiment, étage, nombre de places, remarques d'usage) :
+${JSON.stringify(rooms)}
+
+Réponds uniquement avec un objet JSON de cette forme :
+{"reservations":[{"intitule":"titre court et clair de l'activité","categorie":"une des clés ci-dessus","date":"AAAA-MM-JJ ou null si inconnue","debut":"HH:MM ou null","fin":"HH:MM ou null","demandeur":"personne(s) ou collectif qui anime, ou chaîne vide","participants":nombre attendu ou null,"salles":["ids des salles adaptées, de la plus adaptée à la moins adaptée, au plus 8"],"remarques":"besoins utiles à la réservation (matériel, disposition…), ou chaîne vide","doutes":"ce qui est incertain ou manque dans le message, ou chaîne vide"}]}
+
+Règles :
+- Une entrée par créneau distinct (une activité sur deux jours = deux entrées).
+- Si une salle précise est demandée, mets-la en premier dans "salles". Sinon, choisis des salles d'une capacité suffisante, ni beaucoup trop grandes ni trop petites, en tenant compte des remarques d'usage (salle de spectacle pour un spectacle, salle sans table seulement si ça convient, priorités indiquées).
+- Si la durée n'est pas indiquée, mets "fin" à null.
+- N'invente rien : laisse vide ou null ce que le message ne dit pas, et signale-le dans "doutes".
+- Ne mets ni adresse e-mail, ni numéro de téléphone, ni autre coordonnée dans aucun champ : le planning est public.
+- Rédige en français.
+- Si le message ne demande aucune activité, réponds {"reservations":[]}.
+
+Message :
+"""
+${text.slice(0, 12000)}
+"""`;
+}
+function pickRoom(p, date, s, e){
+  if (!date || s == null || e == null) return {room: null, why: ""};
+  const free = r => r && !r.x && !conflictsOf({date, s, e, key: r.id}).length;
+  const wanted = (Array.isArray(p.salles) ? p.salles : []).map(id => ROOM_BY_ID[String(id)]).filter(Boolean);
+  const first = wanted.find(free);
+  if (first) return {room: first, why: first === wanted[0] ? "salle la plus adaptée, libre" : `${wanted[0].n} est déjà prise : autre salle adaptée, libre`};
+  const need = Number(p.participants) || 0, taken = wanted.slice(0, 3).map(r => r.n).join(", ");
+  /* Plan B seulement si l'on connaît le nombre de personnes : la plus petite salle libre assez grande. */
+  const other = need ? ROOMS.filter(r => free(r) && r.c && r.c >= need).sort((a, b) => a.c - b.c) : [];
+  if (other.length) return {room: other[0], why: `${taken ? `salles adaptées prises (${taken}) : ` : ""}salle libre assez grande, à vérifier`};
+  return {room: null, why: taken ? `Salles adaptées déjà prises (${taken}) : choisissez une salle dans le formulaire.` : "Pas de salle proposée : choisissez-en une dans le formulaire."};
+}
+function aiNormalize(list){
+  return (Array.isArray(list) ? list : []).slice(0, 12).map(p => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || "") ? p.date : "";
+    let s = snap30(p.debut, START, END - STEP), e = snap30(p.fin, START + STEP, END), guessEnd = false;
+    if (s != null && (e == null || e <= s)) { e = Math.min(END, s + 120); guessEnd = true; }
+    const cat = CATS.some(([k]) => k === p.categorie) ? p.categorie : "cours";
+    const {room, why} = pickRoom(p, date, s, e);
+    const doutes = [String(p.doutes || "").trim(), guessEnd ? "Heure de fin non indiquée : 2 h par défaut." : ""].filter(Boolean).join(" ");
+    return { intitule: String(p.intitule || "").trim().slice(0, 140), categorie: cat, date, s, e, demandeur: String(p.demandeur || "").trim().slice(0, 120),
+      remarques: String(p.remarques || "").trim().slice(0, 600), room, why, doutes, participants: Number(p.participants) || null };
+  });
+}
+function aiSheet(){
+  const busy = !!ai.ctl;
+  const cards = (ai.props || []).map((p, i) => {
+    const when = p.date ? `${cap1(fLong.format(parse(p.date)))}${p.s != null ? ` · ${lab(p.s)}–${lab(p.e)}` : ""}` : "Date à préciser";
+    const done = ai.done.has(i);
+    return `<div class="ai-card${done ? " done" : ""}">
+      <p class="ai-t">${esc(p.intitule || "Sans intitulé")} <span class="ai-cat">${esc(catLabel({categorie: p.categorie}))}</span></p>
+      <p class="ai-l">${esc(when)}</p>
+      <p class="ai-l">${p.room ? `Salle proposée : <b>${esc(p.room.n)}</b> (${esc(p.room.b)}${p.room.c ? `, ${p.room.c} places` : ""}) <span class="hint">· ${esc(p.why)}</span>` : `<span class="hint">${esc(p.why || "Pas de salle proposée")}</span>`}</p>
+      ${p.demandeur ? `<p class="ai-l">Intervenant-e : ${esc(p.demandeur)}</p>` : ""}
+      ${p.participants ? `<p class="ai-l">Participant·es attendu·es : ${p.participants}</p>` : ""}
+      ${p.doutes ? `<p class="ai-warn">À vérifier : ${esc(p.doutes)}</p>` : ""}
+      <div class="actions"><button type="button" class="btn ${done ? "" : "primary"}" data-ai-use="${i}">${done ? "Réservation faite · refaire" : "Préparer la réservation"}</button></div>
+    </div>`;
+  }).join("");
+  openSheet(`<div class="head"><h2>Réserver à partir d'un texte</h2><button type="button" class="btn icon" data-close aria-label="Fermer">×</button></div>
+    <label for="ai-text">Collez le message reçu (mail, SMS…). Claude en tire une proposition de réservation, que vous vérifiez avant d'enregistrer.
+      <textarea class="field" id="ai-text" rows="7" maxlength="12000" placeholder="Ex. Bonjour, nous voudrions organiser un atelier sur… jeudi prochain de 14h à 16h, nous serons une trentaine.">${esc(ai.text)}</textarea></label>
+    <div class="actions"><button type="button" class="btn primary" id="ai-go" ${busy ? "disabled" : ""}>${busy ? "Claude lit le texte…" : "Proposer une réservation"}</button>
+      ${busy ? `<button type="button" class="btn" id="ai-stop">Arrêter</button>` : ""}</div>
+    <div id="ai-msg" class="msg" ${ai.msg ? "" : "hidden"}>${esc(ai.msg || "")}</div>
+    ${ai.props && ai.props.length ? `<p class="hint">${ai.props.length > 1 ? `${ai.props.length} créneaux trouvés.` : "Proposition :"} Rien n'est enregistré tant que vous ne validez pas le formulaire.</p>${cards}` : ""}`);
+  $("ai-text").addEventListener("input", e => { ai.text = e.target.value; });
+  $("ai-go").addEventListener("click", aiRun);
+  if ($("ai-stop")) $("ai-stop").addEventListener("click", () => ai.ctl && ai.ctl.abort());
+  for (const b of document.querySelectorAll("[data-ai-use]")) b.addEventListener("click", () => {
+    const i = +b.dataset.aiUse, p = ai.props[i]; ai.done.add(i);
+    form(null, { intitule: p.intitule, categorie: p.categorie, date: p.date || iso(state.date), debut: p.s != null ? hhmm(p.s) : undefined, fin: p.e != null ? hhmm(p.e) : undefined,
+      salleId: p.room ? p.room.id : "", demandeur: p.demandeur, remarques: p.remarques });
+  });
+}
+async function aiRun(){
+  ai.text = $("ai-text").value.trim();
+  if (!ai.text) { ai.msg = "Collez d'abord un texte."; return aiSheet(); }
+  if (!SAMPLE) { ai.msg = "Claude n'est pas disponible ici."; return aiSheet(); }
+  ai.ctl = new AbortController(); ai.msg = ""; ai.props = null; ai.done = new Set(); aiSheet();
+  try {
+    const out = await SAMPLE.json(aiPrompt(ai.text), { signal: ai.ctl.signal, cache: false });
+    ai.props = aiNormalize(out && out.reservations);
+    if (!ai.props.length) ai.msg = "Aucune activité à réserver n'a été trouvée dans ce texte.";
+  } catch (e) {
+    const code = e && e.code;
+    ai.msg = code === "cancelled" ? "" : code === "not_granted" || code === "sampling_disabled" ? "Claude n'est pas autorisé pour cette page : la fonction est désactivée."
+      : code === "rate_limited" ? "Trop de demandes ou limite d'utilisation atteinte : réessayez un peu plus tard."
+      : code === "invalid_json" || code === "empty_completion" ? "La réponse n'a pas pu être lue. Réessayez, ou simplifiez le texte."
+      : code === "refused" ? "Claude n'a pas pu traiter ce texte." : "Une erreur est survenue. Réessayez dans un moment.";
+    if (code === "not_granted" || code === "sampling_disabled" || code === "not_declared" || code === "capability_disabled") { SAMPLE = null; render(); }
+  } finally { ai.ctl = null; }
+  if (!$("ai-text")) return; /* la fenêtre a été fermée entre-temps */
+  aiSheet();
 }
 /* Réponse type à envoyer à la personne qui a demandé le créneau (avec le code d'accès s'il est connu). */
 function replyText(it){
@@ -1155,6 +1277,7 @@ let qTimer = null;
 $("q").addEventListener("input", e => { clearTimeout(qTimer); qTimer = setTimeout(() => { state.q = e.target.value.trim() ? e.target.value : ""; render(); }, 150); });
 $("q").addEventListener("keydown", e => { if (e.key === "Escape" && e.target.value) { e.target.value = ""; state.q = ""; render(); } });
 $("filter").addEventListener("change", e => { state.filter = e.target.value; store.set("ric.filter", state.filter); render(); });
+$("aiBtn").addEventListener("click", aiSheet);
 $("addBtn").addEventListener("click", () => {
   if (state.view === "salles") return roomForm(null);
   const room = state.filter.startsWith("room:") ? state.filter.slice(5) : "";
@@ -1251,6 +1374,7 @@ if (SNAP) {
   if (user && await user.isOwner()) setupPublishButton();
   if (!db) { state.dbState = "off"; setStatus(); render(); return; }
   state.db = db;
+  c.use("sample").then(sm => { SAMPLE = sm; render(); }, () => {});
   if (user) {
     state.myId = await user.id();
     const can = await user.can("data.write");
