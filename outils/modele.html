@@ -329,8 +329,8 @@ dt{color:var(--muted)}dd{margin:0;min-width:0;overflow-wrap:anywhere}
     <span class="spacer"></span>
     <input type="search" class="field search" id="q" placeholder="Rechercher…" aria-label="Rechercher un événement, une personne, une salle" autocomplete="off">
     <select class="field" id="filter" aria-label="Filtrer les salles"></select>
-    <button type="button" class="btn" id="aiBtn" hidden title="Coller un message et obtenir une proposition de réservation">✨ Depuis un texte</button>
-    <button type="button" class="btn primary" id="addBtn" hidden>+ Réserver</button>
+    <button type="button" class="btn" id="aiBtn" hidden title="Coller un message et obtenir une proposition de réservation">✨ + Réservation depuis un texte</button>
+    <button type="button" class="btn primary" id="addBtn" hidden>+ Réservation manuelle</button>
   </div>
 
   <div class="summary">
@@ -554,7 +554,7 @@ function renderAgenda(){
   const evs = active().filter(i => i.date === di && inFilter(i)).sort((a,b) => a.s - b.s || a.e - b.e);
   $("range").textContent = cap1(fLong.format(state.date));
   $("count").textContent = evs.length ? `${evs.length} réservation${evs.length>1?"s":""} ce jour` : "Aucune réservation ce jour";
-  if (!evs.length) return `<div class="ag-empty"><div class="empty">${state.dbState === "off" ? emptyText() : "Aucun événement ce jour." + (state.canWrite ? " Utilisez « + Réserver » pour en ajouter un." : "")}</div></div>`;
+  if (!evs.length) return `<div class="ag-empty"><div class="empty">${state.dbState === "off" ? emptyText() : "Aucun événement ce jour." + (state.canWrite ? " Utilisez « + Réservation manuelle » pour en ajouter un." : "")}</div></div>`;
   return `<div class="agenda">${evs.map(ev => {
     const live = isToday && ev.s <= nowMin && nowMin < ev.e;
     const cls = ["ag-item", catCls(ev), ev.statut === "Demandée" ? "req" : "", conf.has(ev.id) ? "conf" : "", isPast(ev) ? "past" : ""].join(" ");
@@ -712,14 +712,14 @@ function isPast(it){
 }
 function emptyText(){
   if (state.dbState === "off") return "Les réservations ne sont visibles qu'une fois connecté à Claude.";
-  return state.canWrite ? "Aucune réservation pour l'instant. Cliquez sur « + Réserver » ou directement dans la grille pour en ajouter une." : "Aucune réservation pour l'instant.";
+  return state.canWrite ? "Aucune réservation pour l'instant. Cliquez sur « + Réservation manuelle » ou directement dans la grille pour en ajouter une." : "Aucune réservation pour l'instant.";
 }
 
 function render(){
   for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-pressed", String(!state.q && b.dataset.view === state.view));
   $("pick").value = iso(state.date);
   $("addBtn").hidden = !state.canWrite || state.dbState !== "ok";
-  $("addBtn").textContent = state.view === "salles" ? "+ Ajouter une salle" : "+ Réserver";
+  $("addBtn").textContent = state.view === "salles" ? "+ Ajouter une salle" : "+ Réservation manuelle";
   $("aiBtn").hidden = $("addBtn").hidden || !SAMPLE || state.view === "salles";
   const nav = !state.q && state.view in STEP_DAYS;
   for (const id of ["prev","next","todayBtn","pick"]) $(id).hidden = !nav;
