@@ -867,13 +867,16 @@ function showCharte(){
 let SAMPLE = null;
 const ai = { text: "", props: null, done: new Set(), ctl: null };
 const fDayLong = new Intl.DateTimeFormat("fr-FR", {weekday:"long", day:"numeric", month:"long", year:"numeric"});
+/* Salles jamais proposées automatiquement (on peut toujours les choisir à la main dans le formulaire). */
+const AI_EXCLUDED = /kolt[eè]s|reverdy/i;
+const aiRooms = () => ROOMS.filter(r => !r.x && !AI_EXCLUDED.test(r.n));
 function snap30(t, lo, hi){
   const m = /^(\d{1,2})[:h](\d{2})?/.exec(String(t || "")); if (!m) return null;
   const v = Math.round((+m[1] * 60 + +(m[2] || 0)) / STEP) * STEP;
   return Math.max(lo, Math.min(hi, v));
 }
 function aiPrompt(text){
-  const rooms = ROOMS.filter(r => !r.x).map(r => ({id: r.id, nom: r.n, batiment: r.b, etage: r.e || "", places: r.c || null, usage: r.u || ""}));
+  const rooms = aiRooms().map(r => ({id: r.id, nom: r.n, batiment: r.b, etage: r.e || "", places: r.c || null, usage: r.u || ""}));
   const today = new Date();
   return `Tu aides à gérer le planning des salles de l'université ouverte de Nanterre (activités gratuites organisées pendant une mobilisation à l'université Paris Nanterre).
 Une personne a reçu le message ci-dessous, qui demande ou annonce une ou plusieurs activités. Extrais-en les réservations à créer.
@@ -892,7 +895,7 @@ Réponds uniquement avec un objet JSON de cette forme :
 
 Règles :
 - Une entrée par créneau distinct (une activité sur deux jours = deux entrées).
-- Si une salle précise est demandée, mets-la en premier dans "salles". Sinon, choisis des salles d'une capacité suffisante, ni beaucoup trop grandes ni trop petites, en tenant compte des remarques d'usage (salle de spectacle pour un spectacle, salle sans table seulement si ça convient, priorités indiquées).
+- Si une salle précise est demandée, mets-la en premier dans "salles". Sinon, choisis des salles d'une capacité suffisante, ni beaucoup trop grandes ni trop petites, en tenant compte des remarques d'usage (salle sans table seulement si ça convient, priorités indiquées).
 - Si la durée n'est pas indiquée, mets "fin" à null.
 - N'invente rien : laisse vide ou null ce que le message ne dit pas, et signale-le dans "doutes". Exception : le nombre de participant·es et la taille de salle ne sont presque jamais indiqués, donc ne les signale jamais dans "doutes" ; sans indication, propose des salles de taille courante (30 à 50 places) adaptées au type d'activité, et une grande salle seulement pour une AG, une conférence ou un spectacle.
 - Ne mets ni adresse e-mail, ni numéro de téléphone, ni autre coordonnée dans aucun champ : le planning est public.
@@ -906,13 +909,13 @@ ${text.slice(0, 12000)}
 }
 function pickRoom(p, date, s, e){
   if (!date || s == null || e == null) return {room: null, why: ""};
-  const free = r => r && !r.x && !conflictsOf({date, s, e, key: r.id}).length;
-  const wanted = (Array.isArray(p.salles) ? p.salles : []).map(id => ROOM_BY_ID[String(id)]).filter(Boolean);
+  const free = r => r && !r.x && !AI_EXCLUDED.test(r.n) && !conflictsOf({date, s, e, key: r.id}).length;
+  const wanted = (Array.isArray(p.salles) ? p.salles : []).map(id => ROOM_BY_ID[String(id)]).filter(r => r && !r.x && !AI_EXCLUDED.test(r.n));
   const first = wanted.find(free);
   if (first) return {room: first, why: first === wanted[0] ? "salle la plus adaptée, libre" : `${wanted[0].n} est déjà prise : autre salle adaptée, libre`};
   const need = Number(p.participants) || 0, taken = wanted.slice(0, 3).map(r => r.n).join(", ");
   /* Plan B seulement si l'on connaît le nombre de personnes : la plus petite salle libre assez grande. */
-  const other = need ? ROOMS.filter(r => free(r) && r.c && r.c >= need).sort((a, b) => a.c - b.c) : [];
+  const other = need ? aiRooms().filter(r => free(r) && r.c && r.c >= need).sort((a, b) => a.c - b.c) : [];
   if (other.length) return {room: other[0], why: `${taken ? `salles adaptées prises (${taken}) : ` : ""}salle libre assez grande, à vérifier`};
   return {room: null, why: taken ? `Salles adaptées déjà prises (${taken}) : choisissez une salle dans le formulaire.` : "Pas de salle proposée : choisissez-en une dans le formulaire."};
 }
