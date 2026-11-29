@@ -894,7 +894,7 @@ Règles :
 - Une entrée par créneau distinct (une activité sur deux jours = deux entrées).
 - Si une salle précise est demandée, mets-la en premier dans "salles". Sinon, choisis des salles d'une capacité suffisante, ni beaucoup trop grandes ni trop petites, en tenant compte des remarques d'usage (salle de spectacle pour un spectacle, salle sans table seulement si ça convient, priorités indiquées).
 - Si la durée n'est pas indiquée, mets "fin" à null.
-- N'invente rien : laisse vide ou null ce que le message ne dit pas, et signale-le dans "doutes".
+- N'invente rien : laisse vide ou null ce que le message ne dit pas, et signale-le dans "doutes". Exception : le nombre de participant·es et la taille de salle ne sont presque jamais indiqués, donc ne les signale jamais dans "doutes" ; sans indication, propose des salles de taille courante (30 à 50 places) adaptées au type d'activité, et une grande salle seulement pour une AG, une conférence ou un spectacle.
 - Ne mets ni adresse e-mail, ni numéro de téléphone, ni autre coordonnée dans aucun champ : le planning est public.
 - Rédige en français.
 - Si le message ne demande aucune activité, réponds {"reservations":[]}.
